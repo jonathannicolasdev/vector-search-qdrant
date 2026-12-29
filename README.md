@@ -1,6 +1,6 @@
-# 🔎 Search Notes by Meaning
+# 🔎 Search Notes and Files by Meaning
 
-A small web app that finds notes by **meaning** instead of keywords. Ask "What animals make good pets?" and it finds the note about dogs, even though it never says "pets".
+A small web app that searches your notes, PDFs and text files by **meaning** instead of keywords. Ask "What animals make good pets?" and it finds the note about dogs, even though it never says "pets".
 
 It runs entirely on your own computer with one command. No API keys.
 
@@ -10,17 +10,17 @@ It runs entirely on your own computer with one command. No API keys.
 
 ## ✨ See it in action
 
-### Limit a search to one topic
+### Search inside your files
 
-Ask in your own words, then choose a topic. Only notes from that topic are searched.
+Drop in a PDF, text or Markdown file, then ask a question. The app finds the closest passage and highlights the sentence that fits best. For PDFs, it also shows the page.
 
-<img src="screenshots/topic.png" alt="Searching for a quick dinner within the recipes topic" width="100%">
+<img src="screenshots/file-search.png" alt="A question about museums, with the best sentence from an uploaded guide highlighted" width="100%">
 
-### Add a note, and it's searchable right away
+### Keep notes and files together
 
-Each new note is turned into 384 numbers that capture its meaning, then saved in Qdrant.
+Everything you add is searchable right away.
 
-<img src="screenshots/add-note.png" alt="A new travel note has been added and appears at the top of the list" width="100%">
+<img src="screenshots/library.png" alt="The app showing saved notes, an uploaded file and the form for adding a note" width="100%">
 
 ### It fits on a phone-sized screen
 
@@ -58,17 +58,18 @@ Open <http://localhost:8000>. The first build takes a few minutes.
 
 ## What you can do
 
-- Search notes by meaning, with a match score for each result
-- Add and delete notes
-- Limit a search to one topic
-- Hide weak matches with the minimum match slider
+- Search notes and files by meaning
+- Upload PDF, `.txt` and `.md` files, up to 10 MB each
+- See the best sentence highlighted, and how strong each match is
+- Add and delete notes, and remove files
+- Limit a search to one topic, or to files only
 
-Notes are saved between restarts.
+Notes and files are saved between restarts. Uploading a file with the same name replaces the earlier one.
 
 | To | Run |
 |---|---|
-| Stop the app and keep your notes | `docker compose down` |
-| Stop the app and **delete** your notes | `docker compose down -v` |
+| Stop the app and keep your data | `docker compose down` |
+| Stop the app and **delete** your data | `docker compose down -v` |
 | See what the app is doing | `docker compose logs -f app` |
 
 You can also browse the raw data at <http://localhost:6333/dashboard> and try the API at <http://localhost:8000/docs>.
@@ -89,6 +90,8 @@ Open the folder in Cursor or VS Code and choose `.venv` as the notebook's kernel
 
 - The model is trained mainly on English.
 - It matches topics well but often misses "not", so "dogs are friendly" and "dogs are not friendly" score alike.
+- Scanned PDFs are pictures of text, so they can't be searched.
+- "Strong", "good" and "weak" are rough guides. Hover over one to see the exact score.
 - There are no user accounts. The app is only reachable from your own computer, so don't put it online as it is.
 
 ## Built with

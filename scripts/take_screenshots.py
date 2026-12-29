@@ -1,7 +1,7 @@
 """Take the README screenshots from the real app, using your installed Google Chrome.
 
-Runs a temporary copy of the app with demo notes, so your own notes are never
-shown or changed. From the project folder, with Docker Desktop open:
+Runs a temporary copy of the app with demo notes and a demo file, so your own
+are never shown or changed. From the project folder, with Docker Desktop open:
 
     python -m pip install playwright
     python scripts/take_screenshots.py
@@ -28,6 +28,15 @@ NOTES = [
     ("Pack a power adapter and a light rain jacket.", "travel"),
     ("Water the basil every two days and keep it near the window.", "home"),
 ]
+GUIDE = """Getting around. Trains to the airport leave every twenty minutes from the \
+central station. Buy your ticket before boarding, because inspectors check most trains.
+
+Eating out. Small restaurants near the station often take only cash. Lunch menus \
+usually cost about half as much as dinner.
+
+When to visit. Most museums close on Mondays. Gardens are quietest in the first \
+hour after opening, before the tour groups arrive.
+"""
 
 
 def request(url, method="GET", body=None):
@@ -50,22 +59,24 @@ def wait_for_app(process):
 
 def search(page, question, topic=""):
     page.fill("#q", question)
-    if topic:
-        page.select_option("#topic", topic)
-    # Start at the app's usual minimum match, and lower it only if nothing is found.
-    for minimum in ("0.3", "0.2", "0.1", "0"):
-        page.fill("#min", minimum)
+    page.select_option("#topic", topic)
+    page.uncheck("#weak")
+    # Include weaker matches only if nothing else is found.
+    for minimum in ("0.3", "0.1"):
+        if minimum == "0.1":
+            page.check("#weak")
+            page.wait_for_timeout(500)
         with page.expect_response(
             lambda r: "/api/search?" in r.url and f"min_score={minimum}" in r.url
         ) as response:
-            page.click("#search button")
+            page.click(".bar button")
         results = response.value.json()
         if results:
             break
     page.wait_for_timeout(500)
-    print(f"\n{question}" + (f" (topic: {topic})" if topic else "") + f", minimum match {minimum}")
+    print(f"\n{question}" + (f" (in {topic})" if topic else "") + f", minimum match {minimum}")
     for note in results:
-        print(f"  {note['score']:.2f}  {note['text']}")
+        print(f"  {note['score']:.2f}  {note['text'][:90]}")
 
 
 def save(page, name, **options):
@@ -90,29 +101,27 @@ try:
 
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome")
-        page = browser.new_page(viewport={"width": 1200, "height": 700}, device_scale_factor=2)
+        page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
         page.goto(URL)
         page.wait_for_selector("#list li")
+
+        page.set_input_files("#file", {
+            "name": "city-guide.md", "mimeType": "text/markdown", "buffer": GUIDE.encode(),
+        })
+        page.wait_for_selector("text=1 file added.")
+        page.wait_for_timeout(500)
+        print("\nUploading a file")
+        save(page, "library.png")
 
         search(page, "What animals make good pets?")
         save(page, "search.png")
 
         page.set_viewport_size({"width": 390, "height": 760})
         save(page, "phone.png")
-        page.set_viewport_size({"width": 1200, "height": 700})
+        page.set_viewport_size({"width": 1280, "height": 860})
 
-        search(page, "a quick dinner", topic="recipes")
-        save(page, "topic.png")
-
-        page.goto(URL)
-        page.wait_for_selector("#list li")
-        page.fill("#text", "The train to the airport takes 50 minutes. Book a seat the day before.")
-        page.fill("#newTopic", "travel")
-        page.click("#add button")
-        page.wait_for_selector("text=Note added.")
-        page.wait_for_timeout(400)
-        print("\nAdding a note")
-        save(page, "add-note.png")
+        search(page, "which day should I avoid going to a museum?", topic="files")
+        save(page, "file-search.png")
         browser.close()
 finally:
     subprocess.run(["docker", "rm", "-f", CONTAINER], capture_output=True)
@@ -120,4 +129,4 @@ finally:
         request(f"http://localhost:6333/collections/{COLLECTION}", "DELETE")
     except OSError:
         pass
-print("\nDone. The demo notes were removed.")
+print("\nDone. The demo notes and file were removed.")

@@ -2,3 +2,5 @@ fastapi==0.170.2
 uvicorn==0.58.0
 fastembed==0.10.0
 qdrant-client==1.21.0
+pypdf==6.21.4
+python-multipart==0.0.36

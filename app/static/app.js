@@ -1,89 +1,184 @@
 const $ = (id) => document.getElementById(id);
+const OFFLINE = "Can't reach the app. Check that Docker is running, then try again.";
 let latest = 0;
 
 async function api(path, options) {
-  const response = await fetch(path, options);
-  if (!response.ok) throw new Error(`${response.status} ${path}`);
-  return response.status === 204 ? null : response.json();
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  if (response.ok) return response.status === 204 ? null : response.json();
+  const body = await response.json().catch(() => ({}));
+  throw new Error(typeof body.detail === "string" ? body.detail : OFFLINE);
 }
 
-function showError(text) {
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function deleteButton(label, question, path) {
+  const button = element("button", "link", "Delete");
+  button.type = "button";
+  button.setAttribute("aria-label", `Delete ${label}`);
+  button.onclick = async () => {
+    if (!confirm(`${question} This can't be undone.`)) return;
+    try {
+      await api(path, { method: "DELETE" });
+      await refresh();
+    } catch (error) {
+      showProblem(`Not deleted. ${error.message}`);
+    }
+  };
+  return button;
+}
+
+// A rough guide for this model. The exact score shows when you hover.
+function matchLabel(score) {
+  const [name, text] =
+    score >= 0.5 ? ["strong", "Strong match"] : score >= 0.35 ? ["good", "Good match"] : ["weak", "Weak match"];
+  const label = element("span", `match ${name}`);
+  label.title = `Similarity ${score.toFixed(2)}`;
+  const bars = element("i");
+  bars.append(element("b"));
+  label.append(bars, text);
+  return label;
+}
+
+function passage(note) {
+  const text = element("p");
+  const start = note.highlight ? note.text.indexOf(note.highlight) : -1;
+  if (start < 0) {
+    if (note.highlight) text.append(element("mark", "", note.text));
+    else text.textContent = note.text;
+    return text;
+  }
+  const end = start + note.highlight.length;
+  text.append(note.text.slice(0, start), element("mark", "", note.highlight), note.text.slice(end));
+  return text;
+}
+
+function resultRow(note) {
+  const row = element("li");
+  const meta = element("div", "meta");
+  if (note.score !== undefined) meta.append(matchLabel(note.score));
+  if (note.file) {
+    meta.append(element("span", "", note.page ? `${note.file}, page ${note.page}` : note.file));
+  } else {
+    meta.append(
+      element("span", "", note.topic),
+      deleteButton(`note: ${note.text}`, "Delete this note?", `/api/notes/${note.id}`),
+    );
+  }
+  row.append(passage(note), meta);
+  return row;
+}
+
+function fileRow(file) {
+  const row = element("li");
+  row.append(
+    element("strong", "", file.name),
+    deleteButton(file.name, `Remove ${file.name} from the app?`, `/api/files?name=${encodeURIComponent(file.name)}`),
+    element("span", "", `${file.passages} ${file.passages === 1 ? "passage" : "passages"}`),
+  );
+  return row;
+}
+
+function showProblem(text) {
   $("message").textContent = text;
   $("message").hidden = !text;
 }
 
-function row(note) {
-  const item = document.createElement("li");
-  const text = document.createElement("p");
-  const span = document.createElement("span");
-  span.textContent = note.text;
-  if (note.score !== undefined) span.className = "hit";
-  text.append(span);
-
-  const score = document.createElement("span");
-  score.className = "score";
-  score.textContent = note.score === undefined ? "" : note.score.toFixed(2);
-
-  const topic = document.createElement("span");
-  topic.className = "meta";
-  topic.textContent = note.topic;
-
-  const remove = document.createElement("button");
-  remove.type = "button";
-  remove.textContent = "Delete";
-  remove.setAttribute("aria-label", `Delete note: ${note.text}`);
-  remove.onclick = async () => {
-    if (!confirm("Delete this note? This can't be undone.")) return;
-    try {
-      await api(`/api/notes/${note.id}`, { method: "DELETE" });
-      await refresh();
-    } catch {
-      showError("The note wasn't deleted. Check that Docker is running, then try again.");
-    }
-  };
-  item.append(text, score, topic, remove);
-  return item;
-}
-
-async function loadTopics() {
-  const topics = await api("/api/topics");
+async function loadLibrary() {
+  const [topics, files] = await Promise.all([api("/api/topics"), api("/api/files")]);
   const chosen = $("topic").value;
-  $("topic").replaceChildren(new Option("All topics", ""), ...topics.map((t) => new Option(t, t)));
+  $("topic").replaceChildren(new Option("everything", ""), ...topics.map((t) => new Option(t, t)));
   $("topic").value = topics.includes(chosen) ? chosen : "";
-  $("topics").replaceChildren(...topics.map((t) => new Option(t, t)));
+  $("topics").replaceChildren(...topics.filter((t) => t !== "files").map((t) => new Option(t, t)));
+  $("files").replaceChildren(...files.map(fileRow));
 }
 
 async function refresh() {
   const id = ++latest;
   const q = $("q").value.trim();
   try {
-    await loadTopics();
+    await loadLibrary();
     const params = new URLSearchParams();
-    if ($("topic").value) params.set("topic", $("topic").value);
+    const topic = $("topic").value;
+    if (topic) params.set("topic", topic);
     if (q) {
       params.set("q", q);
-      params.set("min_score", $("min").value);
+      params.set("min_score", $("weak").checked ? "0.1" : "0.3");
     }
     const notes = await api(`/api/${q ? "search" : "notes"}?${params}`);
     if (id !== latest) return; // a newer search has started
-    showError("");
-    $("list").replaceChildren(...notes.map(row));
-    $("heading").textContent = q
-      ? notes.length ? "Closest matches" : "No close matches. Try a lower minimum match."
-      : notes.length ? "All notes" : "No notes yet. Add your first one.";
+    showProblem("");
+    $("list").replaceChildren(...notes.map(resultRow));
+    if (q) {
+      $("heading").textContent = notes.length
+        ? "Closest matches"
+        : $("weak").checked ? "No matches. Try different words." : "No close matches. Try including weaker matches.";
+    } else if (topic === "files") {
+      $("heading").textContent = "Search to look inside your files";
+    } else {
+      $("heading").textContent = notes.length ? "Your notes" : "No notes yet. Add a note or a file to start.";
+    }
   } catch (error) {
-    console.error(error);
     if (id !== latest) return;
-    $("heading").textContent = "Notes unavailable";
-    showError("Can't reach the database. Check that Docker is running, then reload this page.");
+    $("heading").textContent = "Something went wrong";
+    showProblem(error.message);
   }
+}
+
+async function upload(files) {
+  if (!files.length || $("drop").classList.contains("busy")) return;
+  const status = $("uploaded");
+  const problems = [];
+  let added = 0;
+  $("drop").classList.add("busy");
+  $("file").disabled = true;
+  status.className = "";
+  for (const file of files) {
+    status.textContent = `Reading ${file.name}`;
+    const body = new FormData();
+    body.append("file", file);
+    try {
+      await api("/api/files", { method: "POST", body });
+      added += 1;
+    } catch (error) {
+      problems.push(`${file.name}: ${error.message}`);
+    }
+  }
+  $("drop").classList.remove("busy");
+  $("file").disabled = false;
+  $("file").value = "";
+  const done = added ? `${added} ${added === 1 ? "file" : "files"} added.` : "";
+  status.textContent = [done, ...problems].filter(Boolean).join(" ");
+  status.className = problems.length ? "problem" : "";
+  if (added) await refresh();
 }
 
 $("search").onsubmit = (event) => { event.preventDefault(); refresh(); };
 $("q").oninput = () => { if (!$("q").value) refresh(); };
 $("topic").onchange = refresh;
-$("min").oninput = () => { $("minOut").textContent = Number($("min").value).toFixed(2); };
-$("min").onchange = refresh;
+$("weak").onchange = refresh;
+
+$("file").onchange = () => upload([...$("file").files]);
+// Handle drops anywhere, so a near miss doesn't open the file and leave the page.
+window.addEventListener("dragover", (event) => {
+  event.preventDefault();
+  $("drop").classList.toggle("over", $("drop").contains(event.target));
+});
+window.addEventListener("dragleave", (event) => { if (!event.relatedTarget) $("drop").classList.remove("over"); });
+window.addEventListener("drop", (event) => {
+  event.preventDefault();
+  $("drop").classList.remove("over");
+  if ($("drop").contains(event.target)) upload([...event.dataTransfer.files]);
+});
 
 $("add").onsubmit = async (event) => {
   event.preventDefault();
@@ -99,10 +194,11 @@ $("add").onsubmit = async (event) => {
     });
     $("text").value = "";
     $("added").textContent = "Note added.";
+    $("added").className = "";
     await refresh();
   } catch (error) {
-    console.error(error);
-    $("added").textContent = "The note wasn't added. Check that Docker is running, then try again.";
+    $("added").textContent = `Not added. ${error.message}`;
+    $("added").className = "problem";
   }
   button.disabled = false;
 };
