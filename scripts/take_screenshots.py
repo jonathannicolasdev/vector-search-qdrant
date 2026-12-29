@@ -60,12 +60,10 @@ def wait_for_app(process):
 def search(page, question, topic=""):
     page.fill("#q", question)
     page.select_option("#topic", topic)
-    page.uncheck("#weak")
-    # Include weaker matches only if nothing else is found.
-    for minimum in ("0.3", "0.1"):
-        if minimum == "0.1":
-            page.check("#weak")
-            page.wait_for_timeout(500)
+    # Lower the minimum match only if nothing is found at the usual level.
+    for minimum in ("0.3", "0.2", "0.1", "0"):
+        page.fill("#min", minimum)
+        page.wait_for_timeout(300)
         with page.expect_response(
             lambda r: "/api/search?" in r.url and f"min_score={minimum}" in r.url
         ) as response:

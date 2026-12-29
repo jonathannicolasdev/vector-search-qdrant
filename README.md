@@ -63,6 +63,7 @@ Open <http://localhost:8000>. The first build takes a few minutes.
 - See the best sentence highlighted, and how strong each match is
 - Add and delete notes, and remove files
 - Limit a search to one topic, or to files only
+- Hide weak matches with the minimum match slider
 
 Notes and files are saved between restarts. Uploading a file with the same name replaces the earlier one.
 
@@ -91,7 +92,7 @@ Open the folder in Cursor or VS Code and choose `.venv` as the notebook's kernel
 - The model is trained mainly on English.
 - It matches topics well but often misses "not", so "dogs are friendly" and "dogs are not friendly" score alike.
 - Scanned PDFs are pictures of text, so they can't be searched.
-- "Strong", "good" and "weak" are rough guides. Hover over one to see the exact score.
+- "Strong", "good" and "weak" are rough guides. The number beside each one is the exact score.
 - There are no user accounts. The app is only reachable from your own computer, so don't put it online as it is.
 
 ## Built with

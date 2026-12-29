@@ -37,15 +37,14 @@ function deleteButton(label, question, path) {
   return button;
 }
 
-// A rough guide for this model. The exact score shows when you hover.
+// The words are a rough guide for this model. The number is the exact similarity.
 function matchLabel(score) {
   const [name, text] =
     score >= 0.5 ? ["strong", "Strong match"] : score >= 0.35 ? ["good", "Good match"] : ["weak", "Weak match"];
   const label = element("span", `match ${name}`);
-  label.title = `Similarity ${score.toFixed(2)}`;
   const bars = element("i");
   bars.append(element("b"));
-  label.append(bars, text);
+  label.append(bars, `${text}, ${score.toFixed(2)}`);
   return label;
 }
 
@@ -112,7 +111,7 @@ async function refresh() {
     if (topic) params.set("topic", topic);
     if (q) {
       params.set("q", q);
-      params.set("min_score", $("weak").checked ? "0.1" : "0.3");
+      params.set("min_score", $("min").value);
     }
     const notes = await api(`/api/${q ? "search" : "notes"}?${params}`);
     if (id !== latest) return; // a newer search has started
@@ -121,7 +120,7 @@ async function refresh() {
     if (q) {
       $("heading").textContent = notes.length
         ? "Closest matches"
-        : $("weak").checked ? "No matches. Try different words." : "No close matches. Try including weaker matches.";
+        : Number($("min").value) === 0 ? "No matches. Try different words." : "No close matches. Try a lower minimum match.";
     } else if (topic === "files") {
       $("heading").textContent = "Search to look inside your files";
     } else {
@@ -165,7 +164,8 @@ async function upload(files) {
 $("search").onsubmit = (event) => { event.preventDefault(); refresh(); };
 $("q").oninput = () => { if (!$("q").value) refresh(); };
 $("topic").onchange = refresh;
-$("weak").onchange = refresh;
+$("min").oninput = () => { $("minOut").textContent = Number($("min").value).toFixed(2); };
+$("min").onchange = refresh;
 
 $("file").onchange = () => upload([...$("file").files]);
 // Handle drops anywhere, so a near miss doesn't open the file and leave the page.

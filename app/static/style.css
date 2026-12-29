@@ -23,7 +23,8 @@ h1 { max-width:17ch; margin:0 0 20px; font-size:clamp(2.1rem,5vw,3.4rem); font-w
 .options { display:flex; flex-wrap:wrap; gap:10px 32px; }
 .options label { display:flex; align-items:center; gap:9px; }
 .options select { padding:4px 8px; max-width:220px; color:#fff; background:var(--deep); border:1px solid #8fa8ea; border-radius:6px; }
-.options input { width:18px; height:18px; accent-color:var(--mark); }
+.options input { width:160px; accent-color:var(--mark); }
+.options output { min-width:2.5em; font-weight:600; font-variant-numeric:tabular-nums; }
 
 /* Results */
 main { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:72px; max-width:1144px; margin:auto; padding:44px 32px 72px; align-items:start; }
