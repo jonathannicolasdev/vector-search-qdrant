@@ -1,0 +1,36 @@
+:root { --ink:#10264d; --soft:#50627f; --page:#dfeaf7; --paper:#fff; --line:#a9bdd8; --mark:#ffde59; --action:#1746c7;
+  font-family:"Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif; color:var(--ink); background:var(--page); line-height:1.5; }
+* { box-sizing:border-box; }
+body { margin:0; }
+main { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:64px; max-width:1080px; margin:auto; padding:56px 32px; align-items:start; }
+h1 { margin:0 0 28px; font-size:clamp(2rem,5vw,3rem); line-height:1.08; letter-spacing:-.025em; text-wrap:balance; }
+h2 { margin:0 0 14px; font-size:1.15rem; }
+label { font-weight:500; }
+input, textarea, select, button { font:inherit; color:inherit; }
+input:not([type=range]), textarea, select { background:var(--paper); border:1px solid #6f86a8; border-radius:4px; padding:10px 12px; }
+textarea { resize:vertical; }
+:focus-visible { outline:3px solid var(--action); outline-offset:2px; }
+button { padding:10px 20px; background:var(--action); color:#fff; font-weight:600; border:0; border-radius:4px; cursor:pointer; }
+button:hover { background:#0f3399; }
+button:disabled { opacity:.55; cursor:default; }
+.row { display:flex; gap:10px; margin-top:6px; }
+.row input { flex:1; min-width:0; font-size:1.15rem; }
+.options { display:flex; flex-wrap:wrap; gap:12px 32px; margin:16px 0 40px; }
+.options label { display:flex; align-items:center; gap:10px; }
+.options select { padding:5px 8px; }
+input[type=range] { accent-color:var(--action); width:130px; }
+output, .score { font-variant-numeric:tabular-nums; }
+ul { list-style:none; margin:0; padding:0; }
+li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 20px; padding:16px 0; border-top:1px solid var(--line); }
+li p { margin:0; font-size:1.12rem; overflow-wrap:anywhere; white-space:pre-wrap; }
+li:first-child .hit { background:var(--mark); box-shadow:4px 0 0 var(--mark),-4px 0 0 var(--mark); box-decoration-break:clone; -webkit-box-decoration-break:clone; }
+.score { font-weight:650; }
+.meta { color:var(--soft); }
+li button { justify-self:end; padding:0; background:none; color:var(--soft); font-weight:500; text-decoration:underline; text-underline-offset:3px; }
+li button:hover { background:none; color:#a81d38; }
+#message { color:#a81d38; }
+#add { display:grid; gap:8px; padding-top:8px; }
+#add input, #add textarea { width:100%; }
+#add button { margin-top:8px; justify-self:start; }
+#added { margin:0; min-height:1.5em; }
+@media (max-width:820px) { main { grid-template-columns:minmax(0,1fr); gap:44px; padding:32px 20px; } #add { border-top:1px solid var(--line); padding-top:28px; } }
