@@ -1,12 +1,15 @@
-"""Search notes and files by meaning. The same steps as the notebook, as a web app."""
+"""Search notes and files by meaning, and answer questions from them (RAG)."""
+import json
 import os
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastembed import TextEmbedding
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,6 +19,7 @@ from qdrant_client.models import (
     PayloadField, PayloadSchemaType, PointStruct, VectorParams,
 )
 
+from app.answer import AIUnavailable, write_answer
 from app.reader import UnreadableFile, read_file, sentences
 
 COLLECTION = os.getenv("COLLECTION", "notes")  # separate from the notebook's "docs" collection
@@ -23,6 +27,7 @@ MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 FILE_TOPIC = "files"
 MAX_FILE_MB = 10
 MAX_PASSAGES = 3000
+SOURCES = 6  # passages given to the AI for each question
 SAMPLES = [
     ("Dogs are loyal and friendly domestic animals.", "animals"),
     ("Cats are independent and curious creatures.", "animals"),
@@ -172,19 +177,14 @@ def closest_sentence(text: str, query: list[float]) -> str:
     return options[scores.index(max(scores))]
 
 
-@app.get("/api/search")
-def search(
-    q: str = Query(min_length=1, max_length=1000),
-    topic: str | None = None,
-    min_score: float = Query(default=0.3, ge=0, le=1),
-) -> list[dict]:
+def find(q: str, topic: str | None, min_score: float, limit: int) -> list[dict]:
     query = embed(q)
     points = client.query_points(
         COLLECTION,
         query=query,
         query_filter=Filter(must=[equals("topic", topic)]) if topic else None,
         score_threshold=min_score,
-        limit=10,
+        limit=limit,
     ).points
     results = [
         {"id": p.id, "score": p.score, **{k: p.payload.get(k) for k in ("text", "topic", "file", "page")}}
@@ -193,6 +193,59 @@ def search(
     if results:
         results[0]["highlight"] = closest_sentence(results[0]["text"], query)
     return results
+
+
+@app.get("/api/search")
+def search(
+    q: str = Query(min_length=1, max_length=1000),
+    topic: str | None = None,
+    min_score: float = Query(default=0.3, ge=0, le=1),
+) -> list[dict]:
+    return find(q, topic, min_score, limit=10)
+
+
+class Question(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    q: str = Field(min_length=1, max_length=1000)
+    topic: str | None = None
+    min_score: float = Field(default=0.3, ge=0, le=1)
+
+
+class AnswerStream(StreamingResponse):
+    """Closes the events when the visitor leaves or presses Stop, so the AI stops too."""
+
+    def __init__(self, events):
+        super().__init__(events, media_type="application/x-ndjson")
+        self.events = events
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await run_in_threadpool(self.events.close)
+
+
+@app.post("/api/ask")
+def ask(question: Question) -> AnswerStream:
+    """RAG: find the closest passages, then have the AI answer from them.
+
+    Sends one JSON object per line: the sources first, then the answer in pieces.
+    """
+    sources = find(question.q, question.topic, question.min_score, limit=SOURCES)
+
+    def events():
+        yield json.dumps({"sources": sources}) + "\n"
+        if sources:  # with nothing to go on, the AI isn't asked at all
+            try:
+                with closing(write_answer(question.q, sources)) as answer:
+                    for text in answer:
+                        yield json.dumps({"text": text}) + "\n"
+            except AIUnavailable as error:
+                yield json.dumps({"error": str(error)}) + "\n"
+                return
+        yield json.dumps({"done": True}) + "\n"
+
+    return AnswerStream(events())
 
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True))

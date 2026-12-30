@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const OFFLINE = "Can't reach the app. Check that Docker is running, then try again.";
 let latest = 0;
+let asking = null; // lets a running answer be stopped
 
 async function api(path, options) {
   let response;
@@ -61,9 +62,14 @@ function passage(note) {
   return text;
 }
 
-function resultRow(note) {
+function resultRow(note, number) {
   const row = element("li");
   const meta = element("div", "meta");
+  if (number) {
+    row.id = `source-${number}`;
+    row.tabIndex = -1;
+    meta.append(element("span", "number", number));
+  }
   if (note.score !== undefined) meta.append(matchLabel(note.score));
   if (note.file) {
     meta.append(element("span", "", note.page ? `${note.file}, page ${note.page}` : note.file));
@@ -103,6 +109,8 @@ async function loadLibrary() {
 
 async function refresh() {
   const id = ++latest;
+  asking?.abort();
+  $("answer").hidden = true;
   const q = $("q").value.trim();
   try {
     await loadLibrary();
@@ -116,7 +124,7 @@ async function refresh() {
     const notes = await api(`/api/${q ? "search" : "notes"}?${params}`);
     if (id !== latest) return; // a newer search has started
     showProblem("");
-    $("list").replaceChildren(...notes.map(resultRow));
+    $("list").replaceChildren(...notes.map((note) => resultRow(note)));
     if (q) {
       $("heading").textContent = notes.length
         ? "Closest matches"
@@ -131,6 +139,97 @@ async function refresh() {
     $("heading").textContent = "Something went wrong";
     showProblem(error.message);
   }
+}
+
+// Turn [1] or [1, 2] in the answer into buttons that jump to the source.
+function withCitations(text, count) {
+  return text.split(/(\[\d+(?:\s*,\s*\d+)*\])/).flatMap((part, i) => {
+    if (i % 2 === 0) return [part];
+    const numbers = part.match(/\d+/g).map(Number);
+    if (numbers.some((n) => n < 1 || n > count)) return [part];
+    return numbers.map((n) => {
+      const button = element("button", "cite", n);
+      button.type = "button";
+      button.setAttribute("aria-label", `Go to source ${n}`);
+      button.onclick = () => $(`source-${n}`)?.focus();
+      return button;
+    });
+  });
+}
+
+async function ask() {
+  const q = $("q").value.trim();
+  if (!q) return $("q").focus();
+  const id = ++latest;
+  asking?.abort();
+  const control = (asking = new AbortController());
+  const note = (text, problem) => {
+    $("answerNote").textContent = text;
+    $("answerNote").className = problem ? "problem" : "";
+  };
+  let answer = "";
+  let sources = [];
+  showProblem("");
+  $("list").replaceChildren();
+  $("heading").textContent = "";
+  $("answerText").replaceChildren();
+  $("answer").hidden = false;
+  $("answer").dataset.state = "busy";
+  $("stop").hidden = false;
+  note("Finding passages");
+
+  const handle = (event) => {
+    if (event.sources) {
+      sources = event.sources;
+      $("list").replaceChildren(...sources.map((s, i) => resultRow(s, i + 1)));
+      $("heading").textContent = sources.length ? "Sources" : "";
+      note(sources.length
+        ? "Reading the sources. The first answer can take a minute."
+        : "Nothing close enough to answer from. Try a lower minimum match or different words.");
+    } else if (event.text) {
+      answer += event.text;
+      $("answerText").textContent = answer;
+      note("Writing");
+    } else if (event.error) {
+      throw new Error(event.error);
+    } else if (event.done && sources.length) {
+      if (!answer.trim()) throw new Error("The AI didn't write anything. Try again.");
+      note("Written by a small AI on this computer. It can be wrong, so check the sources.");
+    }
+  };
+
+  try {
+    const response = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ q, topic: $("topic").value || null, min_score: Number($("min").value) }),
+      signal: control.signal,
+    }).catch((error) => { throw error.name === "AbortError" ? error : new Error(OFFLINE); });
+    if (!response.ok) throw new Error(OFFLINE);
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let waiting = "";
+    let finished = false;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (id !== latest) return;
+      if (done) break;
+      const lines = (waiting + value).split("\n");
+      waiting = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        handle(event);
+        finished ||= Boolean(event.done);
+      }
+    }
+    if (!finished) throw new Error("The answer was cut off. Try again.");
+  } catch (error) {
+    if (id !== latest) return;
+    if (error.name === "AbortError") note("Stopped.");
+    else note(error instanceof TypeError ? "The answer was cut off. Try again." : error.message, true);
+  }
+  $("answerText").replaceChildren(...withCitations(answer.trim(), sources.length));
+  $("stop").hidden = true;
+  $("answer").dataset.state = "done";
 }
 
 async function upload(files) {
@@ -162,6 +261,8 @@ async function upload(files) {
 }
 
 $("search").onsubmit = (event) => { event.preventDefault(); refresh(); };
+$("ask").onclick = ask;
+$("stop").onclick = () => asking?.abort();
 $("q").oninput = () => { if (!$("q").value) refresh(); };
 $("topic").onchange = refresh;
 $("min").oninput = () => { $("minOut").textContent = Number($("min").value).toFixed(2); };

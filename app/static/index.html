@@ -15,6 +15,7 @@
       <div class="bar">
         <input id="q" type="search" maxlength="1000" placeholder="What animals make good pets?" autocomplete="off">
         <button>Search</button>
+        <button id="ask" type="button">Ask AI</button>
       </div>
       <div class="options">
         <label>Look in <select id="topic"><option value="">everything</option></select></label>
@@ -25,6 +26,12 @@
 
   <main>
     <section>
+      <div id="answer" hidden>
+        <h2>Answer</h2>
+        <p id="answerText"></p>
+        <p id="answerNote" role="status"></p>
+        <button id="stop" class="link" type="button">Stop</button>
+      </div>
       <h2 id="heading" aria-live="polite">Loading notes</h2>
       <p id="message" role="alert" hidden></p>
       <ul id="list"></ul>

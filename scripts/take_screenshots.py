@@ -1,4 +1,5 @@
 """Take the README screenshots from the real app, using your installed Google Chrome.
+Ollama must be running, because one picture shows an AI answer.
 
 Runs a temporary copy of the app with demo notes and a demo file, so your own
 are never shown or changed. From the project folder, with Docker Desktop open:
@@ -67,7 +68,7 @@ def search(page, question, topic=""):
         with page.expect_response(
             lambda r: "/api/search?" in r.url and f"min_score={minimum}" in r.url
         ) as response:
-            page.click(".bar button")
+            page.click(".bar button:not(#ask)")
         results = response.value.json()
         if results:
             break
@@ -110,6 +111,18 @@ try:
         page.wait_for_timeout(500)
         print("\nUploading a file")
         save(page, "library.png")
+
+        print("\nAsking the AI. This can take a minute.")
+        page.select_option("#topic", "files")
+        page.fill("#q", "How do I get to the airport, and when are museums closed?")
+        page.fill("#min", "0.1")
+        page.wait_for_timeout(500)
+        page.click("#ask")
+        page.wait_for_selector("#answer[data-state=done]", timeout=300_000)
+        print("  " + page.inner_text("#answerText").replace("\n", " "))
+        if page.locator("#answerNote.problem").count():
+            raise SystemExit(page.inner_text("#answerNote"))
+        save(page, "ask.png")
 
         search(page, "What animals make good pets?")
         save(page, "search.png")

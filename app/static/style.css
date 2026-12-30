@@ -20,6 +20,8 @@ h1 { max-width:17ch; margin:0 0 20px; font-size:clamp(2.1rem,5vw,3.4rem); font-w
 .bar input::placeholder { color:#5f7190; }
 .bar button { padding:0 28px; background:var(--mark); color:var(--ink); font-weight:700; border:0; border-radius:6px; cursor:pointer; }
 .bar button:hover { background:#ffd22e; }
+.bar #ask { color:#fff; background:var(--ink); }
+.bar #ask:hover { background:#1c3a70; }
 .options { display:flex; flex-wrap:wrap; gap:10px 32px; }
 .options label { display:flex; align-items:center; gap:9px; }
 .options select { padding:4px 8px; max-width:220px; color:#fff; background:var(--deep); border:1px solid #8fa8ea; border-radius:6px; }
@@ -39,6 +41,18 @@ mark { color:inherit; background:var(--mark); padding:.08em 0; box-shadow:4px 0 
 .link { margin-left:auto; padding:0; color:var(--soft); background:none; border:0; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
 .link:hover { color:var(--bad); }
 #message, .problem { color:var(--bad); }
+
+/* Answer */
+#answer { margin-bottom:44px; padding:26px 28px; background:var(--paper); border-radius:10px; }
+#answerText { margin:0 0 14px; font-size:1.2rem; white-space:pre-wrap; overflow-wrap:anywhere; }
+#answerText:empty { display:none; }
+#answerNote { margin:0; color:var(--soft); }
+#answerNote.problem { color:var(--bad); }
+#stop { margin:10px 0 0; }
+.cite { margin:0 1px; padding:0 7px; color:var(--cobalt); background:#e2ebfb; font-size:.85em; font-weight:700; border:0; border-radius:4px; cursor:pointer; }
+.cite:hover { color:#fff; background:var(--cobalt); }
+#list li:focus { outline:3px solid var(--cobalt); outline-offset:6px; border-radius:4px; }
+.number { padding:0 8px; color:var(--cobalt); background:#e2ebfb; font-weight:700; border-radius:4px; }
 
 /* Files and notes */
 aside { display:grid; gap:44px; }
@@ -67,5 +81,7 @@ aside { display:grid; gap:44px; }
 @media (max-width:860px) {
   header { padding:36px 20px 28px; }
   main { grid-template-columns:minmax(0,1fr); gap:48px; padding:32px 20px 56px; }
-  .bar button { padding:0 18px; }
+  .bar { flex-wrap:wrap; }
+  .bar input { flex:1 0 100%; }
+  .bar button { flex:1; padding:11px 18px; }
 }
